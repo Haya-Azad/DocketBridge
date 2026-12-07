@@ -1,0 +1,11 @@
+{
+  "note": "Illustrative synthetic GST response shape.",
+  "gstin": "07AABCM1234F1Z5",
+  "legal_name": "Meridian Legal Technologies Pvt. Ltd.",
+  "trade_name": "Meridian Legal",
+  "state": "Delhi",
+  "registration_status": "Active",
+  "filing_periods": [
+    {"period": "2024-11", "return_type": "GSTR-3B", "filed_on": "2024-12-20", "status": "Filed"}
+  ]
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synthetic Court Portal - Sign in</title>
+  <link rel="stylesheet" href="/static/portal.css">
+</head>
+<body>
+  <main class="shell">
+    <section class="card">
+      <div class="brand"><span class="mark">SC</span> Synthetic Court Portal</div>
+      <p class="tag">Development-only fixture. Every case, party and order is fictional.</p>
+      {% if authenticated %}
+        <div class="notice">You are already signed in as <strong>{{ username }}</strong>.
+          <a href="/search">Open case search</a>
+        </div>
+      {% endif %}
+      {% if error %}<div class="error">{{ error }}</div>{% endif %}
+      <form method="post" action="/login" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>Username
+          <input name="username" autocomplete="username" required>
+        </label>
+        <label>Password
+          <input name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit">Continue to OTP</button>
+      </form>
+      <div class="demo">
+        <strong>Fixture credentials</strong>
+        <span>Username: <code>{{ demo_username }}</code></span>
+        <span>Password: <code>{{ demo_password }}</code></span>
+        <span>OTP is shown on the next step and documented in the README.</span>
+      </div>
+      <p class="foot"><a href="http://127.0.0.1:8000">Return to DocketBridge dashboard</a></p>
+    </section>
+  </main>
+</body>
+</html>

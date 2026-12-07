@@ -1,0 +1,76 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: DocketBridge container image Lambda and HTTP API (synthetic fixtures only)
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+  LogLevel:
+    Type: String
+    Default: INFO
+    AllowedValues: [DEBUG, INFO, WARNING, ERROR]
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 1024
+    Architectures: [x86_64]
+    Environment:
+      Variables:
+        DOCKETBRIDGE_ENVIRONMENT: !Ref Stage
+        DOCKETBRIDGE_LOG_LEVEL: !Ref LogLevel
+        DOCKETBRIDGE_DATABASE_URL: sqlite:////tmp/docketbridge.db
+        DOCKETBRIDGE_MOCK_PORTAL_URL: http://127.0.0.1:9000
+        DOCKETBRIDGE_GST_PORTAL_URL: http://127.0.0.1:9000/gst
+        DOCKETBRIDGE_LOAD_AWS_SECRETS: "false"
+
+Resources:
+  PortalCredentials:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub docketbridge/${Stage}/portal-credentials
+      Description: Design placeholder for portal credentials used by a real adapter deployment
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"replace-me"}'
+        GenerateStringKey: password
+        ExcludePunctuation: true
+        PasswordLength: 32
+
+  DocketBridgeFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      DockerTag: docketbridge-lambda
+      DockerContext: ..
+      Dockerfile: Dockerfile.lambda
+    Properties:
+      PackageType: Image
+      Events:
+        Root:
+          Type: HttpApi
+          Properties:
+            Path: /
+            Method: ANY
+        Proxy:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
+      Policies:
+        - AWSLambdaBasicExecutionRole
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Ref PortalCredentials
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API endpoint
+    Value: !Sub https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/
+  FunctionName:
+    Value: !Ref DocketBridgeFunction
+  PortalSecretArn:
+    Description: Secret ARN reserved for a future Secrets Manager loader
+    Value: !Ref PortalCredentials

@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ app_name }} - Legal Portal Integration Engine</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="DocketBridge home">
+        <span class="brand-mark">DB</span>
+        <span class="brand-text"><strong>DocketBridge</strong><small>Integration Engine</small></span>
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <button class="nav-item active" data-view="overview"><span class="ico">01</span>Overview</button>
+        <button class="nav-item" data-view="har"><span class="ico">02</span>HAR Studio</button>
+        <button class="nav-item" data-view="endpoints"><span class="ico">03</span>Endpoints</button>
+        <button class="nav-item" data-view="replay"><span class="ico">04</span>Replay</button>
+        <button class="nav-item" data-view="cases"><span class="ico">05</span>Case Search</button>
+        <button class="nav-item" data-view="documents"><span class="ico">06</span>Documents</button>
+        <button class="nav-item" data-view="verification"><span class="ico">07</span>Verification</button>
+        <button class="nav-item" data-view="activity"><span class="ico">08</span>Activity</button>
+      </nav>
+      <div class="sidebar-foot">
+        <a href="{{ portal_url }}" target="_blank" rel="noopener" class="side-link">Open synthetic court portal</a>
+        <a href="/docs" target="_blank" rel="noopener" class="side-link">API docs / OpenAPI</a>
+        <span class="version">v{{ version }} · {{ environment }}</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Evidence-driven legal portal integration</p>
+          <h1 id="view-title">Overview</h1>
+        </div>
+        <div class="top-actions">
+          <span id="health-chip" class="chip neutral">Checking services…</span>
+          <button id="refresh-view" class="btn ghost small" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+      <section class="view active" data-view="overview">
+        <div class="cards" id="overview-cards">
+          <article class="card"><span class="card-label">Providers</span><strong id="stat-providers">—</strong><small>Configured adapters</small></article>
+          <article class="card"><span class="card-label">Endpoints</span><strong id="stat-endpoints">—</strong><small>In verification registry</small></article>
+          <article class="card ok"><span class="card-label">Verified</span><strong id="stat-verified">—</strong><small>Live test + schema</small></article>
+          <article class="card bad"><span class="card-label">Attention</span><strong id="stat-attention">—</strong><small>Failed or auth required</small></article>
+        </div>
+
+        <div class="split">
+          <section class="panel">
+            <div class="panel-head"><h2>Providers</h2><span class="hint">Local synthetic fixtures only</span></div>
+            <div id="provider-list" class="provider-list" aria-live="polite"><div class="empty">Loading providers…</div></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>Recent activity</h2><span class="hint">Redacted</span></div>
+            <div id="overview-activity" class="activity-list" aria-live="polite"><div class="empty">Loading activity…</div></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Integration status</h2><a class="link" href="#" data-goto="verification">Open verification workspace</a></div>
+          <div id="overview-status" class="status-grid" aria-live="polite"><div class="empty">Loading status…</div></div>
+        </section>
+      </section>
+
+      <section class="view" data-view="har">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>HAR Reverse Engineering Studio</h2>
+            <span class="hint">Cookie, CSRF and credential values are redacted before display</span>
+          </div>
+          <div id="har-drop" class="dropzone" tabindex="0">
+            <input id="har-file" type="file" accept=".har,.json,application/json" hidden>
+            <strong>Drop a .har file here</strong>
+            <span>or click to choose a browser export</span>
+            <small id="har-filename">No file selected</small>
+          </div>
+          <div class="form-actions">
+            <button id="har-analyse" class="btn" type="button" disabled>Analyse HAR</button>
+            <span class="hint">Sample fixture: fixtures/har/sample_portal_session.har</span>
+          </div>
+          <div id="har-error" class="alert error hidden"></div>
+          <div id="har-results" class="stack hidden">
+            <div class="cards compact" id="har-summary"></div>
+            <div id="har-warnings" class="alert warn hidden"></div>
+            <div class="split">
+              <div><h3>Hosts</h3><div id="har-hosts" class="mini-list"></div></div>
+              <div><h3>Repeated endpoints</h3><div id="har-repeats" class="mini-list"></div></div>
+            </div>
+            <div>
+              <div class="panel-head"><h3>Endpoint inventory</h3><span class="hint" id="har-inventory-count"></span></div>
+              <div class="table-wrap"><table id="har-inventory"><thead><tr><th>Host</th><th>Method</th><th>Path</th><th>Count</th><th>Statuses</th><th>Type</th></tr></thead><tbody></tbody></table></div>
+            </div>
+            <div>
+              <div class="panel-head"><h3>Captured requests</h3><span class="hint">Response bodies are intentionally omitted</span></div>
+              <div id="har-entries" class="entry-list"></div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="view" data-view="endpoints">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Endpoint inventory</h2>
+            <div class="filters">
+              <select id="endpoint-status-filter" aria-label="Filter by status">
+                <option value="">All statuses</option>
+                <option>VERIFIED</option>
+                <option>PENDING_CAPTURE</option>
+                <option>AUTH_REQUIRED</option>
+                <option>FAILED</option>
+              </select>
+              <button id="endpoints-refresh" class="btn ghost small" type="button">Refresh</button>
+            </div>
+          </div>
+          <div id="endpoints-error" class="alert error hidden"></div>
+          <div class="table-wrap">
+            <table id="endpoints-table">
+              <thead><tr><th>Provider</th><th>Endpoint</th><th>Method</th><th>Path</th><th>Status</th><th>Last tested</th></tr></thead>
+              <tbody><tr><td colspan="6" class="empty">Loading endpoints…</td></tr></tbody>
+            </table>
+          </div>
+          <div id="endpoint-detail" class="detail-box hidden"></div>
+        </section>
+      </section>
+
+      <section class="view" data-view="replay">
+        <div class="split replay-split">
+          <section class="panel">
+            <div class="panel-head"><h2>Request replay</h2><span class="hint">Local allow-list enforced server-side</span></div>
+            <form id="replay-form" class="form-grid">
+              <label>Method
+                <select id="replay-method">
+                  <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
+                </select>
+              </label>
+              <label>Auth strategy
+                <select id="replay-auth">
+                  <option value="portal_login">Portal session + CSRF</option>
+                  <option value="none">None</option>
+                  <option value="gst_token">GST bearer token</option>
+                </select>
+              </label>
+              <label class="span-2">URL
+                <input id="replay-url" value="{{ portal_url }}/api/cases/search?query=meridian&page=1&page_size=5">
+              </label>
+              <label class="span-2">Safe request headers (JSON)
+                <textarea id="replay-headers" rows="3">{"Accept": "application/json"}</textarea>
+              </label>
+              <label>Body type
+                <select id="replay-body-type">
+                  <option value="none">none</option>
+                  <option value="json">json</option>
+                  <option value="form">form</option>
+                  <option value="multipart">multipart</option>
+                </select>
+              </label>
+              <label class="span-2">Body (JSON object; field names are enough for multipart)
+                <textarea id="replay-body" rows="4" placeholder='{"query": "meridian", "page": 1}'></textarea>
+              </label>
+              <label class="checkbox span-2"><input id="replay-redirects" type="checkbox" checked> Follow redirects (each hop is re-validated)</label>
+              <div class="form-actions span-2">
+                <button class="btn" type="submit">Send replay</button>
+                <span class="hint">Cookies never appear in the response summary.</span>
+              </div>
+            </form>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>Response viewer</h2><span id="replay-outcome" class="chip neutral">Idle</span></div>
+            <div id="replay-error" class="alert error hidden"></div>
+            <div id="replay-result" class="stack"><div class="empty">Send a request to see a redacted response summary.</div></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" data-view="cases">
+        <section class="panel">
+          <div class="panel-head"><h2>Legal case search</h2><span class="hint">Adapter-authenticated synthetic court records</span></div>
+          <form id="case-form" class="searchbar">
+            <input id="case-query" placeholder="Search case number, title, court or party" value="meridian">
+            <button class="btn" type="submit">Search cases</button>
+          </form>
+          <div id="case-error" class="alert error hidden"></div>
+          <div class="table-wrap">
+            <table id="case-table"><thead><tr><th>Case</th><th>Court</th><th>Status</th><th>Next hearing</th></tr></thead><tbody><tr><td colspan="4" class="empty">Search to load cases.</td></tr></tbody></table>
+          </div>
+        </section>
+        <section id="case-detail" class="panel hidden"></section>
+      </section>
+
+      <section class="view" data-view="documents">
+        <div class="split">
+          <section class="panel">
+            <div class="panel-head"><h2>Order PDF extraction</h2><span class="hint">Text-layer extraction only; no OCR</span></div>
+            <div id="doc-drop" class="dropzone" tabindex="0">
+              <input id="doc-file" type="file" accept="application/pdf,.pdf" hidden>
+              <strong>Drop a synthetic court order PDF</strong>
+              <span>or click to choose a text-based PDF</span>
+              <small id="doc-filename">No file selected</small>
+            </div>
+            <div class="form-actions">
+              <button id="doc-extract" class="btn" type="button" disabled>Extract fields</button>
+              <span class="hint">Sample fixture: fixtures/pdf/sample_order.pdf</span>
+            </div>
+            <div id="doc-error" class="alert error hidden"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>Extraction result</h2><span id="doc-status" class="chip neutral">Idle</span></div>
+            <div id="doc-result"><div class="empty">Upload a PDF to extract case metadata.</div></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" data-view="verification">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Verification report</h2>
+            <div class="filters">
+              <button class="btn small" type="button" data-run-verification="">Run all</button>
+              <button class="btn ghost small" type="button" data-run-verification="court">Run court</button>
+              <button class="btn ghost small" type="button" data-run-verification="gst">Run GST</button>
+            </div>
+          </div>
+          <div id="verification-error" class="alert error hidden"></div>
+          <div class="cards compact" id="verification-summary"></div>
+          <div class="notes" id="verification-notes"></div>
+          <div class="table-wrap">
+            <table id="verification-table"><thead><tr><th>Provider</th><th>Endpoint</th><th>Status</th><th>Last tested</th><th>Evidence</th></tr></thead><tbody><tr><td colspan="5" class="empty">Loading verification report…</td></tr></tbody></table>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Evidence panel</h2><span class="hint">Redacted request/response summaries with timestamps</span></div>
+          <div id="evidence-list" class="entry-list"><div class="empty">No evidence recorded yet.</div></div>
+        </section>
+      </section>
+
+      <section class="view" data-view="activity">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Recent activity and errors</h2>
+            <div class="filters">
+              <select id="activity-level" aria-label="Filter activity level">
+                <option value="">All levels</option><option>info</option><option>warning</option><option>error</option>
+              </select>
+              <button id="activity-refresh" class="btn ghost small" type="button">Refresh</button>
+            </div>
+          </div>
+          <div id="activity-error" class="alert error hidden"></div>
+          <div id="activity-list" class="activity-list"><div class="empty">Loading activity…</div></div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    window.DOCKETBRIDGE = {
+      portalUrl: {{ portal_url | tojson }},
+      gstUrl: {{ gst_url | tojson }},
+      version: {{ version | tojson }},
+      environment: {{ environment | tojson }}
+    };
+  </script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Databases and generated runtime files
+*.db
+*.db-shm
+*.db-wal
+docketbridge.db
+data/
+
+# Build artefacts
+build/
+dist/
+*.egg-info/
+.aws-sam/
+samconfig.toml
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Generated evidence/reports (if an operator exports them)
+evidence/
+*.log

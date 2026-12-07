@@ -1,0 +1,26 @@
+{
+  "note": "Illustrative synthetic response shape. Actual values come from the local mock portal.",
+  "case_id": "DLHC-2024-0001",
+  "case_number": "CWP 1042/2024",
+  "title": "Meridian Legal Technologies Pvt. Ltd. v. Northstar Infra Ltd.",
+  "court": "High Court of Delhi at New Delhi",
+  "jurisdiction": "Delhi",
+  "case_type": "Civil Writ Petition",
+  "status": "Pending Hearing",
+  "filing_date": "2024-02-14",
+  "judge": "Hon'ble Ms. Justice Ananya Rao",
+  "next_hearing_date": "2025-04-28",
+  "parties": [
+    {"name": "Meridian Legal Technologies Pvt. Ltd.", "role": "Petitioner"},
+    {"name": "Northstar Infra Ltd.", "role": "Respondent"}
+  ],
+  "orders": [
+    {
+      "order_id": "ORD-2024-0001-2",
+      "order_date": "2025-03-12",
+      "title": "Order on Application for Discovery",
+      "summary": "The petitioner's application for discovery is allowed in part.",
+      "download_endpoint": "/api/cases/DLHC-2024-0001/order.pdf"
+    }
+  ]
+}

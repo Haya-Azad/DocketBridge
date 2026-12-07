@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "docketbridge"
+version = "1.0.0"
+description = "Evidence-driven legal portal integration engine (synthetic fixtures only)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "DocketBridge Contributors" }]
+dependencies = [
+  "fastapi==0.165.2",
+  "uvicorn[standard]==0.55.0",
+  "requests==2.34.2",
+  "beautifulsoup4==4.13.4",
+  "SQLAlchemy==2.0.51",
+  "PyMuPDF==2.2.0",
+  "pydantic==2.13.4",
+  "pydantic-settings==2.14.2",
+  "python-dotenv==1.2.2",
+  "python-multipart==0.0.34",
+  "Jinja2==3.1.6",
+  "mangum==0.22.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0", "httpx==0.28.1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = [
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated.*:starlette.exceptions.StarletteDeprecationWarning",
+]
+
+[tool.setuptools]
+packages = ["app", "mock_portal", "scripts"]
+
+[tool.setuptools.package-data]
+app = ["templates/*.html", "static/css/*.css", "static/js/*.js"]
+mock_portal = ["templates/*.html", "static/*.css"]

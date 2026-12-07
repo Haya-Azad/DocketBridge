@@ -1,0 +1,30 @@
+services:
+  docketbridge:
+    build: .
+    image: docketbridge:local
+    environment:
+      DOCKETBRIDGE_ENVIRONMENT: docker
+      DOCKETBRIDGE_DATABASE_URL: sqlite:////data/docketbridge.db
+      DOCKETBRIDGE_MOCK_PORTAL_URL: http://127.0.0.1:9000
+      DOCKETBRIDGE_GST_PORTAL_URL: http://127.0.0.1:9000/gst
+      DOCKETBRIDGE_ALLOWED_REPLAY_HOSTS: 127.0.0.1:9000,localhost:9000,127.0.0.1:8000,localhost:8000
+      PORTAL_RATE_LIMIT_MAX: "120"
+    ports:
+      - "8000:8000"
+      - "9000:9000"
+    volumes:
+      - docketbridge_data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  docketbridge_data:

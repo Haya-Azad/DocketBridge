@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synthetic Court Portal - OTP</title>
+  <link rel="stylesheet" href="/static/portal.css">
+</head>
+<body>
+  <main class="shell">
+    <section class="card">
+      <div class="brand"><span class="mark">SC</span> Synthetic Court Portal</div>
+      <p class="tag">Two-step verification for {{ username }}</p>
+      {% if error %}<div class="error">{{ error }}</div>{% endif %}
+      <form method="post" action="/otp" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>One-time code
+          <input name="otp" inputmode="numeric" autocomplete="one-time-code" required>
+        </label>
+        <button type="submit">Verify and continue</button>
+      </form>
+      <div class="demo">
+        <strong>Development-only fixed OTP</strong>
+        <span>Use <code>{{ development_otp }}</code>. This is a synthetic fixture and is never a real OTP.</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

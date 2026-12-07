@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synthetic Court Portal - Case search</title>
+  <link rel="stylesheet" href="/static/portal.css">
+</head>
+<body>
+  <main class="shell wide">
+    <header class="topbar">
+      <div class="brand"><span class="mark">SC</span> Synthetic Court Portal</div>
+      <span class="who">Signed in as {{ username }}</span>
+    </header>
+    <section class="card">
+      <form method="get" action="/search" class="searchbar">
+        <input name="query" value="{{ query }}" placeholder="Search case number, title, court or party" aria-label="Search case">
+        <select name="page_size" aria-label="Page size">
+          {% for size in [5, 10, 20] %}
+          <option value="{{ size }}" {% if size == page_size %}selected{% endif %}>{{ size }} / page</option>
+          {% endfor %}
+        </select>
+        <button type="submit">Search</button>
+      </form>
+      <p class="meta">{{ total }} synthetic case(s) matched "{{ query }}". Page {{ page }} of {{ total_pages if total_pages else 1 }}.</p>
+      {% if cases %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Case</th><th>Court</th><th>Type</th><th>Status</th><th>Next hearing</th></tr>
+          </thead>
+          <tbody>
+            {% for case in cases %}
+            <tr>
+              <td><a href="/case/{{ case.case_id }}">{{ case.case_number }}</a><div class="small">{{ case.title }}</div></td>
+              <td>{{ case.court }}</td>
+              <td>{{ case.case_type }}</td>
+              <td><span class="pill">{{ case.status }}</span></td>
+              <td>{{ case.next_hearing_date or "None" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <nav class="pager">
+        {% if page > 1 %}<a href="/search?query={{ query }}&page={{ page - 1 }}&page_size={{ page_size }}">Previous</a>{% endif %}
+        {% if total_pages and page < total_pages %}<a href="/search?query={{ query }}&page={{ page + 1 }}&page_size={{ page_size }}">Next</a>{% endif %}
+      </nav>
+      {% else %}
+      <div class="empty">No synthetic cases matched this query.</div>
+      {% endif %}
+    </section>
+    <p class="foot"><a href="http://127.0.0.1:8000">Return to DocketBridge dashboard</a></p>
+  </main>
+</body>
+</html>

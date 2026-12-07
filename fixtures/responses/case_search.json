@@ -1,0 +1,20 @@
+{
+  "note": "Illustrative synthetic response shape. Actual values come from the local mock portal.",
+  "query": "meridian",
+  "page": 1,
+  "page_size": 5,
+  "total": 1,
+  "total_pages": 1,
+  "cases": [
+    {
+      "case_id": "DLHC-2024-0001",
+      "case_number": "CWP 1042/2024",
+      "title": "Meridian Legal Technologies Pvt. Ltd. v. Northstar Infra Ltd.",
+      "court": "High Court of Delhi at New Delhi",
+      "case_type": "Civil Writ Petition",
+      "status": "Pending Hearing",
+      "filing_date": "2024-02-14",
+      "next_hearing_date": "2025-04-28"
+    }
+  ]
+}

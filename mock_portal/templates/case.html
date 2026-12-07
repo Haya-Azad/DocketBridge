@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ case.case_number }} - Synthetic Court Portal</title>
+  <link rel="stylesheet" href="/static/portal.css">
+</head>
+<body>
+  <main class="shell wide">
+    <header class="topbar">
+      <div class="brand"><span class="mark">SC</span> Synthetic Court Portal</div>
+      <span class="who">Signed in as {{ username }}</span>
+    </header>
+    <section class="card">
+      <p class="crumbs"><a href="/search">Case search</a> / {{ case.case_id }}</p>
+      <h1>{{ case.case_number }}</h1>
+      <p class="tag">{{ case.title }}</p>
+      <div class="grid">
+        <div><span class="label">Court</span>{{ case.court }}</div>
+        <div><span class="label">Jurisdiction</span>{{ case.jurisdiction }}</div>
+        <div><span class="label">Type</span>{{ case.case_type }}</div>
+        <div><span class="label">Status</span>{{ case.status }}</div>
+        <div><span class="label">Filed</span>{{ case.filing_date }}</div>
+        <div><span class="label">Next hearing</span>{{ case.next_hearing_date or "None" }}</div>
+        <div><span class="label">Judge</span>{{ case.judge or "Not recorded" }}</div>
+      </div>
+      <h2>Parties</h2>
+      <ul class="list">
+        {% for party in case.parties %}<li><strong>{{ party.role }}</strong> {{ party.name }}</li>{% endfor %}
+      </ul>
+      <h2>Orders</h2>
+      {% if case.orders %}
+      <ul class="list">
+        {% for order in case.orders %}
+        <li>
+          <strong>{{ order.order_date }} - {{ order.title }}</strong>
+          <p>{{ order.summary }}</p>
+          <a class="button-link" href="{{ order.download_endpoint }}">Download synthetic order PDF</a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty">No orders published for this synthetic case.</div>
+      {% endif %}
+      <h2>Hearing history</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Purpose</th><th>Courtroom</th><th>Judge</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for hearing in case.hearings %}
+            <tr>
+              <td>{{ hearing.hearing_date }}</td>
+              <td>{{ hearing.purpose }}</td>
+              <td>{{ hearing.courtroom }}</td>
+              <td>{{ hearing.judge or "Not recorded" }}</td>
+              <td>{{ hearing.status }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <p class="foot"><a href="http://127.0.0.1:8000">Return to DocketBridge dashboard</a></p>
+  </main>
+</body>
+</html>

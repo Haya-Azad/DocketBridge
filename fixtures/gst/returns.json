@@ -1,0 +1,69 @@
+{
+  "portal": "synthetic-gst-fixture",
+  "development_only": true,
+  "records": [
+    {
+      "gstin": "07AABCM1234F1Z5",
+      "legal_name": "Meridian Legal Technologies Pvt. Ltd.",
+      "trade_name": "Meridian Legal",
+      "state": "Delhi",
+      "registration_status": "Active",
+      "filing_periods": [
+        {
+          "period": "2024-10",
+          "return_type": "GSTR-3B",
+          "filed_on": "2024-11-20",
+          "status": "Filed"
+        },
+        {
+          "period": "2024-11",
+          "return_type": "GSTR-3B",
+          "filed_on": "2024-12-20",
+          "status": "Filed"
+        },
+        {
+          "period": "2024-12",
+          "return_type": "GSTR-1",
+          "filed_on": "2025-01-11",
+          "status": "Filed"
+        }
+      ]
+    },
+    {
+      "gstin": "07AAACN7788K1Z2",
+      "legal_name": "Northstar Infra Ltd.",
+      "trade_name": "Northstar Infra",
+      "state": "Delhi",
+      "registration_status": "Active",
+      "filing_periods": [
+        {
+          "period": "2024-11",
+          "return_type": "GSTR-3B",
+          "filed_on": "2024-12-18",
+          "status": "Filed"
+        },
+        {
+          "period": "2024-12",
+          "return_type": "GSTR-3B",
+          "filed_on": "2025-01-19",
+          "status": "Filed"
+        }
+      ]
+    },
+    {
+      "gstin": "29AAACV4455P1Z9",
+      "legal_name": "Verdant Retail Ventures",
+      "trade_name": "Verdant Retail",
+      "state": "Karnataka",
+      "registration_status": "Active",
+      "filing_periods": [
+        {
+          "period": "2024-12",
+          "return_type": "GSTR-1",
+          "filed_on": "2025-01-13",
+          "status": "Filed"
+        }
+      ]
+    }
+  ]
+}
