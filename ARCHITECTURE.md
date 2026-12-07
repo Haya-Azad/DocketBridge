@@ -26,7 +26,7 @@ FastAPI app (app/main.py)
   ├── verification engine (app/verification)
   │     ├── registry of 10 endpoint specs
   │     ├── JSON Schema validator
-  │     └── evidence recorder ──► SQLite
+  │     └── evidence recorder + ledger + SHA-256 chain ──► SQLite
   │
   ├── HAR parser (app/har)
   └── PDF extractor (app/document_processing)
@@ -46,15 +46,32 @@ FastAPI app (app/main.py)
 The GST adapter follows the same pattern but logs in with a client id/secret and uses a
 bearer token.
 
-### Verification run
+### Verification run and ledger flow
 
-1. `POST /api/verification/run` builds fresh adapters.
-2. For each endpoint spec, the engine selects a verifier or marks it
-   `PENDING_CAPTURE` if no verifier exists.
-3. The verifier performs a real request against the local portal.
-4. The response is validated against a JSON Schema subset.
-5. The engine stores a status, a safe request/response summary, and an evidence row.
-6. The API returns a report grouped by provider.
+1. `POST /api/verification/run` builds fresh adapters and calls `VerificationService.run(provider)`.
+2. Before appending new evidence, `ensure_evidence_chain(db)` backfills any pre-existing unhashed evidence rows ordered by `id`.
+3. A `VerificationRun` header row is created with a 32-character hex `run_id`, `started_at`, `provider` scope (`None` for all providers), and `trigger="manual"`.
+4. For each endpoint spec, the engine selects a verifier or marks it `PENDING_CAPTURE` if no verifier exists (still recording a `VerificationRunItem` with `evidence_id=None` and `response_fingerprint=None`).
+5. Implemented verifiers perform a real request against the local portal and validate the response against a JSON Schema subset.
+6. The engine stores a status, a redacted request/response summary (`Evidence`), appends an `EvidenceChain` row, computes a SHA-256 `response_fingerprint` over canonical JSON of the redacted response summary, and stores a `VerificationRunItem`.
+7. At the end of the run, summary counts and `completed_at` are persisted atomically on `VerificationRun`, and the API returns a report with `run_id` grouped by provider.
+
+### Hash chain and drift semantics
+
+- **Hash chain (`app/services/evidence_chain.py`)**:
+  - `GENESIS_HASH` is 64 zeros (`"0" * 64`).
+  - Canonical JSON uses `json.dumps(..., sort_keys=True, separators=(",", ":"), ensure_ascii=True, default=str)`.
+  - Each `EvidenceChain` row stores `sequence`, `algorithm="sha256"`, `previous_hash`, and `record_hash = sha256(previous_hash + canonical_json(payload))`.
+  - The hashed payload contains only persisted, already-redacted fields: `evidence_id`, `endpoint_id`, `provider`, `endpoint_name`, `status`, `tested_at` (UTC ISO-8601), `request_summary`, `response_summary`, `schema_validation`, `evidence_ref`, and `error_details`.
+  - `verify_chain(db)` recomputes every link in sequence order and reports `ok: true` only when `broken_count == 0` and `unhashed_count == 0`. This provides local tamper-evident verification, not a legally certified audit system.
+- **Drift detection (`app/services/verification_history.py`)**:
+  - Runs are compared against the most recent earlier run sharing the same `provider` scope (or an explicit `base_run_id`).
+  - Items are matched by `(provider, endpoint_name)` and classified as:
+    - `status_change`: `status` changed between runs.
+    - `response_change`: `status` is unchanged, while `response_fingerprint` changed (including null vs non-null).
+    - `new`: endpoint appears only in the current run.
+    - `removed`: endpoint appears only in the base run.
+  - The first run in a scope has no base run and returns an empty `changes` list.
 
 Status transitions:
 
@@ -142,10 +159,13 @@ listed in `pending_verification`. The output includes evidence strings and limit
 
 ### `app/models` and SQLite
 
-Three tables:
+Six tables (new ledger tables are additive and created by `Base.metadata.create_all` without altering or dropping existing SQLite data):
 
 - `endpoints` — registry metadata, state, last result, evidence reference.
-- `evidence` — one row per verification attempt with redacted summaries and schema result.
+- `verification_evidence` — one row per verification attempt with redacted summaries and schema result.
+- `verification_runs` — ledger header per run (`run_id`, timestamps, provider scope, trigger, counts).
+- `verification_run_items` — per-endpoint outcome per run, response fingerprint, and evidence link.
+- `evidence_chain` — append-only SHA-256 hash chain over `verification_evidence` rows.
 - `activity_log` — recent application actions for the dashboard.
 
 SQLite keeps the demo self-contained. A production deployment should move evidence to a

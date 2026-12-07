@@ -1,5 +1,7 @@
 # DocketBridge
 
+[![CI](https://github.com/Haya-Azad/DocketBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Haya-Azad/DocketBridge/actions/workflows/ci.yml)
+
 **An evidence-driven integration engine for legal portal data.**
 
 DocketBridge is a runnable Python portfolio project that shows how to reverse-engineer,
@@ -30,9 +32,10 @@ evidence.** Every endpoint is tracked in one of four explicit states:
 - Restricted replay with host allow-listing, manual redirect validation, and
   auth/CSRF injection.
 - Verification engine with JSON Schema checks, evidence records, and status transitions.
+- Verification Ledger v1.1: persisted verification runs (`VerificationRun` + per-endpoint `VerificationRunItem`), deterministic SHA-256 response fingerprints, cross-run drift detection, an append-only SHA-256 hash chain over redacted evidence, integrity verification, and downloadable JSON audit bundles.
 - PDF text extraction with conservative regexes and explicit `null` for uncertain fields.
-- Dashboard backed entirely by the live API.
-- 51 automated tests, all passing locally.
+- Dashboard backed entirely by the live API (including run history, drift table, chain integrity badge, and audit bundle export).
+- 62 automated tests, all passing locally.
 
 **Simulated or design-only**
 
@@ -43,7 +46,7 @@ evidence.** Every endpoint is tracked in one of four explicit states:
 - OCR is not implemented. Scanned PDFs are detected and reported as unsupported rather
   than guessed.
 - AWS Secrets Manager loading is a design field, not an active runtime loader.
-- SQLite is used for local evidence storage; production durability is out of scope.
+- SQLite is used for local evidence storage; production durability is out of scope. The verification ledger and SHA-256 evidence chain provide local tamper detection for synthetic verification runs, not a legally certified audit system.
 
 ## Quick start
 
@@ -103,7 +106,7 @@ verification transitions, PDF extraction, dashboard, and API error shapes. It do
 need internet access.
 
 ```text
-51 passed
+62 passed
 ```
 
 ## Project layout
@@ -154,6 +157,24 @@ aws/                     Optional SAM template and deployment notes
 
 A `VERIFIED` state requires a live request, a schema match, and a stored evidence record.
 Editing the registry does not mark an endpoint verified.
+
+## Verification ledger, drift detection, and audit trail
+
+Every `POST /api/verification/run` execution persists a first-class local verification ledger:
+
+- **Run ledger (`verification_runs` and `verification_run_items`)** — Records a `run_id`, provider scope, summary counts, and one item per endpoint (including `PENDING_CAPTURE` endpoints, which receive no synthetic evidence or fingerprint). Implemented responses receive a deterministic SHA-256 `response_fingerprint` computed over canonical JSON of the redacted response summary.
+- **Drift detection** — Compares a run against the most recent earlier run with the same `provider` scope (or an explicit `base_run_id`), reporting `status_change`, `response_change` (when status is unchanged but the response fingerprint changed), `new`, and `removed` endpoints.
+- **Evidence hash chain (`evidence_chain`)** — Links persisted, already-redacted evidence records with `sha256(previous_hash + canonical_json(payload))` starting from a 64-zero genesis hash. Exposed via `GET /api/verification/integrity` and downloadable per-run JSON bundles (`GET /api/verification/runs/{run_id}/export`).
+
+Ledger routes:
+
+- `GET /api/verification/runs` — List recent runs (optional `provider` and `limit` 1–100).
+- `GET /api/verification/runs/{run_id}` — Run metadata, per-endpoint items with drift flags, and evidence.
+- `GET /api/verification/runs/{run_id}/diff` — Drift diff against the previous same-scope run or `base_run_id`.
+- `GET /api/verification/integrity` — Recompute and verify the entire SHA-256 evidence chain.
+- `GET /api/verification/runs/{run_id}/export` — Download a JSON audit bundle with redacted evidence, chain hashes, and integrity status.
+
+> **Note:** This is a local verification ledger for synthetic fixture testing, not a legally certified or compliance-audited system.
 
 ## HAR analysis
 

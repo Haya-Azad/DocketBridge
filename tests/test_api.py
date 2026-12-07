@@ -89,6 +89,11 @@ def test_activity_and_openapi(client):
         "/api/documents/extract",
         "/api/verification/report",
         "/api/verification/run",
+        "/api/verification/runs",
+        "/api/verification/runs/{run_id}",
+        "/api/verification/runs/{run_id}/diff",
+        "/api/verification/runs/{run_id}/export",
+        "/api/verification/integrity",
     ):
         assert required in paths
 

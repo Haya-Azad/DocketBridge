@@ -539,6 +539,32 @@ pre.json.small { max-height: 220px; font-size: 11px; }
 .loading { color: var(--muted); font-size: 12.5px; padding: 12px 0; }
 .loading::after { content: "…"; }
 
+.title-with-badge { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.selected-items-head { margin-top: 18px; margin-bottom: 10px; }
+
+.run-list { display: grid; gap: 8px; max-height: 460px; overflow: auto; }
+.run-row {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(8, 17, 31, 0.55);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.run-row:hover { background: rgba(76, 141, 255, 0.08); border-color: rgba(76, 141, 255, 0.35); }
+.run-row.active {
+  background: linear-gradient(90deg, rgba(76, 141, 255, 0.16), rgba(76, 141, 255, 0.05));
+  border-color: rgba(76, 141, 255, 0.6);
+}
+.run-row .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.run-row .chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
 @media (max-width: 1040px) {
   .app-shell { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; flex-direction: row; align-items: center; overflow-x: auto; gap: 14px; padding: 14px 16px; }

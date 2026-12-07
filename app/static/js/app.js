@@ -10,6 +10,7 @@
     docFile: null,
     harHints: [],
     lastReport: null,
+    selectedRunId: null,
   };
 
   const viewTitles = {
@@ -722,11 +723,227 @@
 
   async function loadVerification() {
     hideError("verification-error");
+    await Promise.all([
+      loadVerificationReport(),
+      loadRunHistory(),
+      loadIntegrity(),
+    ]);
+  }
+
+  async function loadVerificationReport() {
     try {
       const report = await api("/api/verification/report");
       renderVerification(report);
     } catch (error) {
       showError("verification-error", error.message);
+    }
+  }
+
+  async function loadIntegrity() {
+    hideError("integrity-error");
+    const badge = $("integrity-badge");
+    const counts = $("integrity-counts");
+    badge.className = "chip neutral";
+    badge.textContent = "Checking chain…";
+    counts.textContent = "";
+    try {
+      const result = await api("/api/verification/integrity");
+      if (result.ok) {
+        badge.className = "chip ok";
+        badge.textContent = "Chain OK";
+      } else {
+        badge.className = "chip bad";
+        badge.textContent = "Chain broken";
+      }
+      const brokenPart = result.first_broken_evidence_id != null
+        ? ` · first broken #${result.first_broken_evidence_id}`
+        : "";
+      counts.textContent = `${result.checked_count} checked · ${result.broken_count} broken · ${result.unhashed_count} unhashed${brokenPart}`;
+    } catch (error) {
+      badge.className = "chip warn";
+      badge.textContent = "Chain check failed";
+      showError("integrity-error", error.message);
+    }
+  }
+
+  async function loadRunHistory(preferredRunId = null) {
+    hideError("run-history-error");
+    const list = $("run-history-list");
+    list.innerHTML = '<div class="loading">Loading run history</div>';
+    try {
+      const data = await api("/api/verification/runs?limit=20");
+      const items = data.items || [];
+      if (!items.length) {
+        state.selectedRunId = null;
+        $("export-audit-btn").disabled = true;
+        $("selected-run-meta").textContent = "No run selected";
+        $("run-drift-summary").innerHTML = "";
+        $("run-drift-content").innerHTML = '<div class="empty">Select a verification run to inspect drift.</div>';
+        $("selected-run-items-wrap").classList.add("hidden");
+        list.innerHTML = '<div class="empty">No verification runs recorded yet. Run verification to create a ledger entry.</div>';
+        return;
+      }
+
+      const targetRunId = (preferredRunId && items.some((run) => run.run_id === preferredRunId))
+        ? preferredRunId
+        : (state.selectedRunId && items.some((run) => run.run_id === state.selectedRunId)
+            ? state.selectedRunId
+            : items[0].run_id);
+
+      list.innerHTML = items.map((run) => {
+        const s = run.summary;
+        const scope = run.provider || "all";
+        const active = run.run_id === targetRunId ? "active" : "";
+        return `
+          <button type="button" class="run-row ${active}" data-run-id="${esc(run.run_id)}">
+            <div class="row">
+              <strong>${fmtDate(run.started_at)}</strong>
+              <span class="chip neutral no-dot">${esc(scope)}</span>
+            </div>
+            <div class="row">
+              <span class="mono small">${esc(run.run_id.slice(0, 12))}</span>
+              <div class="chips">
+                <span class="chip ok no-dot">${esc(s.verified)} verified</span>
+                <span class="chip pending no-dot">${esc(s.pending_capture)} pending</span>
+                ${s.auth_required ? `<span class="chip warn no-dot">${esc(s.auth_required)} auth</span>` : ""}
+                ${s.failed ? `<span class="chip bad no-dot">${esc(s.failed)} failed</span>` : ""}
+              </div>
+            </div>
+          </button>`;
+      }).join("");
+
+      $$("[data-run-id]", list).forEach((button) => {
+        button.addEventListener("click", () => selectRun(button.dataset.runId));
+      });
+
+      await selectRun(targetRunId);
+    } catch (error) {
+      list.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+      showError("run-history-error", error.message);
+    }
+  }
+
+  async function selectRun(runId) {
+    if (!runId) return;
+    state.selectedRunId = runId;
+    $$("[data-run-id]", $("run-history-list")).forEach((node) => {
+      node.classList.toggle("active", node.dataset.runId === runId);
+    });
+    $("export-audit-btn").disabled = false;
+    hideError("run-drift-error");
+    $("run-drift-summary").innerHTML = "";
+    $("run-drift-content").innerHTML = '<div class="loading">Loading run details and drift</div>';
+    $("selected-run-items-wrap").classList.add("hidden");
+
+    try {
+      const [detail, diff] = await Promise.all([
+        api(`/api/verification/runs/${encodeURIComponent(runId)}`),
+        api(`/api/verification/runs/${encodeURIComponent(runId)}/diff`),
+      ]);
+      renderSelectedRun(detail, diff);
+    } catch (error) {
+      $("run-drift-content").innerHTML = "";
+      showError("run-drift-error", error.message);
+    }
+  }
+
+  function renderSelectedRun(detail, diff) {
+    const run = detail.run;
+    const scope = run.provider || "all";
+    const baseLabel = diff.base_run_id ? `vs ${diff.base_run_id.slice(0, 8)}` : "baseline run";
+    $("selected-run-meta").textContent = `Run ${run.run_id.slice(0, 8)} · ${scope} · ${baseLabel}`;
+
+    const ds = diff.summary;
+    $("run-drift-summary").innerHTML = [
+      ["Changed", ds.changed, ds.changed ? "warn" : "ok"],
+      ["Status changes", ds.status_changes, ds.status_changes ? "bad" : ""],
+      ["Response changes", ds.response_changes, ds.response_changes ? "warn" : ""],
+      ["Added", ds.added, ""],
+      ["Removed", ds.removed, ""],
+    ].map(([label, value, cls]) => `<article class="card ${cls}"><span class="card-label">${esc(label)}</span><strong>${esc(value)}</strong></article>`).join("");
+
+    const driftContent = $("run-drift-content");
+    if (!diff.changes.length) {
+      driftContent.innerHTML = '<div class="empty">No drift detected.</div>';
+    } else {
+      const rows = diff.changes.map((change) => {
+        const prevFp = change.previous_fingerprint || "";
+        const currFp = change.current_fingerprint || "";
+        const fpChanged = prevFp !== currFp;
+        const fpText = fpChanged
+          ? `Changed (${prevFp ? prevFp.slice(0, 8) : "none"} → ${currFp ? currFp.slice(0, 8) : "none"})`
+          : "Unchanged";
+        const prevBadge = change.previous_status ? statusPill(change.previous_status) : '<span class="muted">—</span>';
+        const currBadge = change.current_status ? statusPill(change.current_status) : '<span class="muted">—</span>';
+        return `
+          <tr>
+            <td>${esc(change.provider)}</td>
+            <td><strong>${esc(change.endpoint_name)}</strong></td>
+            <td class="mono small">${esc(change.change_types.join(", "))}</td>
+            <td>${prevBadge} → ${currBadge}</td>
+            <td class="small mono">${esc(fpText)}</td>
+          </tr>`;
+      }).join("");
+      driftContent.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Provider</th><th>Endpoint</th><th>Change type</th><th>Status</th><th>Fingerprint</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
+    }
+
+    const itemsWrap = $("selected-run-items-wrap");
+    const itemsBody = $("selected-run-items-table").querySelector("tbody");
+    $("selected-run-items-count").textContent = `${detail.items.length} item(s)`;
+    itemsBody.innerHTML = detail.items.length
+      ? detail.items.map((item) => `
+          <tr>
+            <td>${esc(item.provider)}</td>
+            <td><strong>${esc(item.endpoint_name)}</strong></td>
+            <td>${statusPill(item.status)}</td>
+            <td class="small mono">${esc(item.response_fingerprint ? `${item.response_fingerprint.slice(0, 12)}…` : "—")}</td>
+            <td class="small mono">${esc(item.evidence_ref || "—")}</td>
+          </tr>`).join("")
+      : emptyRow(5, "No items recorded for this run.");
+    itemsWrap.classList.remove("hidden");
+  }
+
+  async function exportAuditBundle() {
+    const runId = state.selectedRunId;
+    if (!runId) return;
+    const button = $("export-audit-btn");
+    button.disabled = true;
+    button.textContent = "Exporting…";
+    try {
+      const response = await fetch(`/api/verification/runs/${encodeURIComponent(runId)}/export`);
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        const detail = payload && payload.error ? payload.error : {};
+        throw new Error(detail.message || `Export failed (${response.status})`);
+      }
+      const disposition = response.headers.get("content-disposition") || "";
+      const match = disposition.match(/filename="([^"]+)"/);
+      const filename = match ? match[1] : `docketbridge-verification-${runId}.json`;
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      try {
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      toast("Audit bundle downloaded.");
+    } catch (error) {
+      showError("run-drift-error", error.message);
+      toast(error.message, "error");
+    } finally {
+      button.disabled = !state.selectedRunId;
+      button.textContent = "Export audit bundle";
     }
   }
 
@@ -789,6 +1006,10 @@
         body: JSON.stringify(provider ? { provider } : {}),
       });
       renderVerification(result);
+      await Promise.all([
+        loadRunHistory(result.run_id || null),
+        loadIntegrity(),
+      ]);
       toast("Verification run complete.");
     } catch (error) {
       showError("verification-error", error.message);
@@ -840,6 +1061,7 @@
     $$("[data-run-verification]").forEach((button) => {
       button.addEventListener("click", () => runVerification(button.dataset.runVerification));
     });
+    $("export-audit-btn").addEventListener("click", exportAuditBundle);
 
     $("activity-level").addEventListener("change", loadActivity);
     $("activity-refresh").addEventListener("click", loadActivity);
