@@ -221,13 +221,18 @@
       <section class="view" data-view="verification">
         <section class="panel">
           <div class="panel-head">
-            <h2>Verification report</h2>
+            <div class="title-with-badge">
+              <h2>Verification report</h2>
+              <span id="integrity-badge" class="chip neutral" title="SHA-256 evidence hash chain status">Checking chain…</span>
+              <span id="integrity-counts" class="hint"></span>
+            </div>
             <div class="filters">
               <button class="btn small" type="button" data-run-verification="">Run all</button>
               <button class="btn ghost small" type="button" data-run-verification="court">Run court</button>
               <button class="btn ghost small" type="button" data-run-verification="gst">Run GST</button>
             </div>
           </div>
+          <div id="integrity-error" class="alert error hidden"></div>
           <div id="verification-error" class="alert error hidden"></div>
           <div class="cards compact" id="verification-summary"></div>
           <div class="notes" id="verification-notes"></div>
@@ -235,6 +240,43 @@
             <table id="verification-table"><thead><tr><th>Provider</th><th>Endpoint</th><th>Status</th><th>Last tested</th><th>Evidence</th></tr></thead><tbody><tr><td colspan="5" class="empty">Loading verification report…</td></tr></tbody></table>
           </div>
         </section>
+
+        <div class="split">
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Run history</h2>
+              <span class="hint">Select a run to inspect drift and export</span>
+            </div>
+            <div id="run-history-error" class="alert error hidden"></div>
+            <div id="run-history-list" class="run-list"><div class="loading">Loading run history</div></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Drift from previous run</h2>
+                <span id="selected-run-meta" class="hint">No run selected</span>
+              </div>
+              <button id="export-audit-btn" class="btn ghost small" type="button" disabled>Export audit bundle</button>
+            </div>
+            <div id="run-drift-error" class="alert error hidden"></div>
+            <div class="cards compact" id="run-drift-summary"></div>
+            <div id="run-drift-content"><div class="empty">Select a verification run to inspect drift.</div></div>
+            <div id="selected-run-items-wrap" class="hidden">
+              <div class="panel-head selected-items-head">
+                <h3>Selected run items</h3>
+                <span id="selected-run-items-count" class="hint"></span>
+              </div>
+              <div class="table-wrap">
+                <table id="selected-run-items-table">
+                  <thead><tr><th>Provider</th><th>Endpoint</th><th>Status</th><th>Fingerprint</th><th>Evidence</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+
         <section class="panel">
           <div class="panel-head"><h2>Evidence panel</h2><span class="hint">Redacted request/response summaries with timestamps</span></div>
           <div id="evidence-list" class="entry-list"><div class="empty">No evidence recorded yet.</div></div>

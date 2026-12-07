@@ -23,8 +23,9 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
+from uuid import uuid4
 
 import requests
 from sqlalchemy import select
@@ -45,13 +46,20 @@ from app.models.endpoint import (
     Endpoint,
     Evidence,
 )
+from app.models.ledger import VerificationRun, VerificationRunItem
 from app.schemas.verification import (
     EndpointOut,
     EvidenceOut,
     VerificationReport,
     VerificationSummary,
 )
-from app.security.redaction import redact_dict
+from app.security.redaction import redact_dict, redact_text
+from app.services.evidence_chain import (
+    append_evidence_to_chain,
+    compute_response_fingerprint,
+    ensure_evidence_chain,
+    normalize_utc,
+)
 from app.verification.registry import SPECS_BY_KEY
 from app.verification.validator import validate_json_schema
 
@@ -244,8 +252,11 @@ class VerificationService:
         response_summary: dict[str, Any],
         schema_validation: dict[str, Any],
         error_details: str | None,
+        *,
+        commit: bool = True,
     ) -> Evidence:
         now = _utcnow()
+        safe_error = redact_text(error_details) if error_details else None
         evidence = Evidence(
             endpoint_id=endpoint.id,
             provider=endpoint.provider,
@@ -255,107 +266,214 @@ class VerificationService:
             request_summary=redact_dict(request_summary),
             response_summary=redact_dict(response_summary),
             schema_validation=redact_dict(schema_validation),
-            error_details=error_details,
+            error_details=safe_error,
         )
         self.db.add(evidence)
         self.db.flush()
         evidence.evidence_ref = f"evidence://{evidence.id}"
+        append_evidence_to_chain(self.db, evidence)
         endpoint.last_tested_at = now
         endpoint.status = status
         endpoint.evidence_ref = evidence.evidence_ref
-        endpoint.error_details = error_details
+        endpoint.error_details = safe_error
         endpoint.last_result = {
             "outcome": status,
             "tested_at": now.isoformat(),
-            "schema_validation": schema_validation,
-            "error": error_details,
+            "schema_validation": evidence.schema_validation,
+            "error": safe_error,
         }
-        self.db.commit()
+        self.db.flush()
+        if commit:
+            self.db.commit()
         return evidence
 
-    def _mark_pending(self, endpoint: Endpoint, reason: str) -> None:
+    def _mark_pending(
+        self, endpoint: Endpoint, reason: str, *, commit: bool = True
+    ) -> None:
         endpoint.status = STATUS_PENDING_CAPTURE
         endpoint.last_result = {
             "outcome": STATUS_PENDING_CAPTURE,
             "reason": reason,
         }
         endpoint.error_details = None
-        self.db.commit()
+        self.db.flush()
+        if commit:
+            self.db.commit()
+
+    def _next_run_started_at(self) -> datetime:
+        now = _utcnow()
+        latest = self.db.execute(
+            select(VerificationRun.started_at)
+            .order_by(VerificationRun.started_at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if latest is not None:
+            latest_utc = normalize_utc(latest)
+            if now <= latest_utc:
+                now = latest_utc + timedelta(microseconds=1)
+        return now
 
     def run(self, provider: str | None = None) -> VerificationReport:
         endpoints = self._endpoints(provider)
+        try:
+            ensure_evidence_chain(self.db)
+            run_row = VerificationRun(
+                run_id=uuid4().hex,
+                started_at=self._next_run_started_at(),
+                provider=provider,
+                trigger="manual",
+            )
+            self.db.add(run_row)
+            self.db.flush()
 
-        for endpoint in endpoints:
-            key = f"{endpoint.provider}.{endpoint.name}"
-            spec = SPECS_BY_KEY.get(key)
-            verifier = VERIFIERS.get(key)
-            if not endpoint.implemented or verifier is None:
-                self._mark_pending(
-                    endpoint,
-                    "No local verifier exists. Unknown or unimplemented endpoints remain PENDING_CAPTURE.",
-                )
-                continue
+            for endpoint in endpoints:
+                key = f"{endpoint.provider}.{endpoint.name}"
+                _ = SPECS_BY_KEY.get(key)
+                verifier = VERIFIERS.get(key)
+                if not endpoint.implemented or verifier is None:
+                    self._mark_pending(
+                        endpoint,
+                        "No local verifier exists. Unknown or unimplemented endpoints remain PENDING_CAPTURE.",
+                        commit=False,
+                    )
+                    self.db.add(
+                        VerificationRunItem(
+                            run_id=run_row.run_id,
+                            endpoint_id=endpoint.id,
+                            provider=endpoint.provider,
+                            endpoint_name=endpoint.name,
+                            status=STATUS_PENDING_CAPTURE,
+                            schema_valid=False,
+                            response_fingerprint=None,
+                            evidence_id=None,
+                            error_details=None,
+                            created_at=_utcnow(),
+                        )
+                    )
+                    self.db.flush()
+                    continue
 
-            try:
-                result = verifier(self.adapters)
-                schema_validation: dict[str, Any] = {"valid": True, "errors": []}
-                errors = validate_json_schema(result.data, endpoint.expected_schema or {})
-                if errors:
-                    schema_validation = {"valid": False, "errors": errors}
-                    status = STATUS_FAILED
-                    error_details = "Schema validation failed: " + "; ".join(errors)
-                else:
-                    status = STATUS_VERIFIED
-                    error_details = None
-                self._record_evidence(
-                    endpoint,
-                    status,
-                    result.request,
-                    result.response,
-                    schema_validation,
-                    error_details,
-                )
-            except AdapterAuthError as exc:
-                self._record_evidence(
-                    endpoint,
-                    STATUS_AUTH_REQUIRED,
-                    {"method": endpoint.method, "path": endpoint.path},
-                    {"error": str(exc), "code": exc.code},
-                    {"valid": False, "evaluated": False, "errors": ["authentication failed"]},
-                    str(exc),
-                )
-            except AdapterUnavailableError as exc:
-                self._record_evidence(
-                    endpoint,
-                    STATUS_FAILED,
-                    {"method": endpoint.method, "path": endpoint.path},
-                    {"error": str(exc), "code": exc.code},
-                    {"valid": False, "evaluated": False, "errors": ["portal unavailable"]},
-                    str(exc),
-                )
-            except AdapterError as exc:
-                self._record_evidence(
-                    endpoint,
-                    classify_failure(exc),
-                    {"method": endpoint.method, "path": endpoint.path},
-                    {"error": str(exc), "code": exc.code},
-                    {"valid": False, "evaluated": False, "errors": [str(exc)]},
-                    str(exc),
-                )
-            except Exception as exc:  # pragma: no cover - defensive boundary
-                logger.exception("Unexpected verification failure for %s", key)
-                self._record_evidence(
-                    endpoint,
-                    STATUS_FAILED,
-                    {"method": endpoint.method, "path": endpoint.path},
-                    {"error": exc.__class__.__name__},
-                    {"valid": False, "evaluated": False, "errors": ["unexpected verifier error"]},
-                    f"{exc.__class__.__name__}: {exc}",
-                )
+                evidence: Evidence
+                fingerprint: str | None = None
+                schema_valid = False
+                try:
+                    result = verifier(self.adapters)
+                    schema_validation: dict[str, Any] = {"valid": True, "errors": []}
+                    errors = validate_json_schema(
+                        result.data, endpoint.expected_schema or {}
+                    )
+                    if errors:
+                        schema_validation = {"valid": False, "errors": errors}
+                        status = STATUS_FAILED
+                        error_details: str | None = (
+                            "Schema validation failed: " + "; ".join(errors)
+                        )
+                    else:
+                        status = STATUS_VERIFIED
+                        error_details = None
+                        schema_valid = True
+                    evidence = self._record_evidence(
+                        endpoint,
+                        status,
+                        result.request,
+                        result.response,
+                        schema_validation,
+                        error_details,
+                        commit=False,
+                    )
+                    fingerprint = compute_response_fingerprint(
+                        evidence.response_summary
+                    )
+                except AdapterAuthError as exc:
+                    evidence = self._record_evidence(
+                        endpoint,
+                        STATUS_AUTH_REQUIRED,
+                        {"method": endpoint.method, "path": endpoint.path},
+                        {"error": str(exc), "code": exc.code},
+                        {
+                            "valid": False,
+                            "evaluated": False,
+                            "errors": ["authentication failed"],
+                        },
+                        str(exc),
+                        commit=False,
+                    )
+                except AdapterUnavailableError as exc:
+                    evidence = self._record_evidence(
+                        endpoint,
+                        STATUS_FAILED,
+                        {"method": endpoint.method, "path": endpoint.path},
+                        {"error": str(exc), "code": exc.code},
+                        {
+                            "valid": False,
+                            "evaluated": False,
+                            "errors": ["portal unavailable"],
+                        },
+                        str(exc),
+                        commit=False,
+                    )
+                except AdapterError as exc:
+                    evidence = self._record_evidence(
+                        endpoint,
+                        classify_failure(exc),
+                        {"method": endpoint.method, "path": endpoint.path},
+                        {"error": str(exc), "code": exc.code},
+                        {"valid": False, "evaluated": False, "errors": [str(exc)]},
+                        str(exc),
+                        commit=False,
+                    )
+                except Exception as exc:  # pragma: no cover - defensive boundary
+                    logger.exception("Unexpected verification failure for %s", key)
+                    evidence = self._record_evidence(
+                        endpoint,
+                        STATUS_FAILED,
+                        {"method": endpoint.method, "path": endpoint.path},
+                        {"error": exc.__class__.__name__},
+                        {
+                            "valid": False,
+                            "evaluated": False,
+                            "errors": ["unexpected verifier error"],
+                        },
+                        f"{exc.__class__.__name__}: {exc}",
+                        commit=False,
+                    )
 
-        return self.build_report(provider=provider)
+                self.db.add(
+                    VerificationRunItem(
+                        run_id=run_row.run_id,
+                        endpoint_id=endpoint.id,
+                        provider=endpoint.provider,
+                        endpoint_name=endpoint.name,
+                        status=evidence.status,
+                        schema_valid=schema_valid,
+                        response_fingerprint=fingerprint,
+                        evidence_id=evidence.id,
+                        error_details=evidence.error_details,
+                        created_at=_utcnow(),
+                    )
+                )
+                self.db.flush()
 
-    def build_report(self, provider: str | None = None) -> VerificationReport:
+            run_row.total = len(endpoints)
+            run_row.verified = sum(1 for row in endpoints if row.status == STATUS_VERIFIED)
+            run_row.pending_capture = sum(
+                1 for row in endpoints if row.status == STATUS_PENDING_CAPTURE
+            )
+            run_row.auth_required = sum(
+                1 for row in endpoints if row.status == STATUS_AUTH_REQUIRED
+            )
+            run_row.failed = sum(1 for row in endpoints if row.status == STATUS_FAILED)
+            run_row.completed_at = _utcnow()
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        return self.build_report(provider=provider, run_id=run_row.run_id)
+
+    def build_report(
+        self, provider: str | None = None, *, run_id: str | None = None
+    ) -> VerificationReport:
         endpoints = self._endpoints(provider)
         evidence_stmt = select(Evidence).order_by(Evidence.tested_at.desc()).limit(200)
         if provider:
@@ -377,6 +495,7 @@ class VerificationService:
         }
 
         return VerificationReport(
+            run_id=run_id,
             generated_at=_utcnow().isoformat(),
             summary=summarise(endpoints),
             providers=providers,

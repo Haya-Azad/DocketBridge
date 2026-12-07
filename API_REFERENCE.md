@@ -362,6 +362,8 @@ request/response summary, a schema validation result, and an evidence reference.
 
 ```json
 {
+  "run_id": "9f8c2a1b4e7d4a8991d2e3f4a5b6c7d8",
+  "generated_at": "2026-12-07T12:00:04+00:00",
   "summary": {
     "total": 7,
     "verified": 6,
@@ -383,6 +385,143 @@ request/response summary, a schema validation result, and an evidence reference.
 
 Unknown providers return `400` (`invalid_provider`). A run never marks an unimplemented
 endpoint as verified.
+
+### `GET /api/verification/runs`
+
+Lists recorded verification runs newest-first. Optional query parameters: `provider`
+(`court` or `gst`) and `limit` (1–100, default `20`).
+
+```powershell
+curl.exe "http://127.0.0.1:8000/api/verification/runs?limit=20"
+```
+
+```json
+{
+  "items": [
+    {
+      "run_id": "9f8c2a1b4e7d4a8991d2e3f4a5b6c7d8",
+      "started_at": "2026-12-07T12:00:00+00:00",
+      "completed_at": "2026-12-07T12:00:04+00:00",
+      "provider": null,
+      "trigger": "manual",
+      "summary": {
+        "total": 10,
+        "verified": 8,
+        "pending_capture": 2,
+        "auth_required": 0,
+        "failed": 0
+      }
+    }
+  ],
+  "count": 1
+}
+```
+
+Unknown `provider` returns `400` (`invalid_provider`); `limit` outside 1–100 returns `422`
+(`validation_error`).
+
+### `GET /api/verification/runs/{run_id}`
+
+Returns the run header, per-endpoint items (with `previous_status`, `changed`,
+`change_types`, and `response_fingerprint`), and linked redacted evidence.
+
+```json
+{
+  "run": {
+    "run_id": "9f8c2a1b4e7d4a8991d2e3f4a5b6c7d8",
+    "started_at": "2026-12-07T12:00:00+00:00",
+    "completed_at": "2026-12-07T12:00:04+00:00",
+    "provider": null,
+    "trigger": "manual",
+    "summary": {
+      "total": 10,
+      "verified": 8,
+      "pending_capture": 2,
+      "auth_required": 0,
+      "failed": 0
+    }
+  },
+  "items": [
+    {
+      "endpoint_id": 1,
+      "provider": "court",
+      "endpoint_name": "login",
+      "status": "VERIFIED",
+      "previous_status": null,
+      "changed": false,
+      "change_types": [],
+      "response_fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "evidence_ref": "evidence://1",
+      "error_details": null
+    }
+  ],
+  "evidence": []
+}
+```
+
+Unknown `run_id` returns `404` (`run_not_found`).
+
+### `GET /api/verification/runs/{run_id}/diff`
+
+Compares `run_id` against `base_run_id` (query parameter) or, when omitted, the most
+recent earlier run with the same `provider` scope.
+
+```powershell
+curl.exe "http://127.0.0.1:8000/api/verification/runs/9f8c2a1b4e7d4a8991d2e3f4a5b6c7d8/diff"
+```
+
+```json
+{
+  "run_id": "9f8c2a1b4e7d4a8991d2e3f4a5b6c7d8",
+  "base_run_id": "7a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "generated_at": "2026-12-07T12:00:05+00:00",
+  "summary": {
+    "changed": 1,
+    "status_changes": 0,
+    "response_changes": 1,
+    "added": 0,
+    "removed": 0
+  },
+  "changes": [
+    {
+      "provider": "court",
+      "endpoint_name": "case_detail",
+      "change_types": ["response_change"],
+      "previous_status": "VERIFIED",
+      "current_status": "VERIFIED",
+      "previous_fingerprint": "abc123...",
+      "current_fingerprint": "def456..."
+    }
+  ]
+}
+```
+
+If no earlier same-scope run exists, `base_run_id` is `null` and `changes` is `[]`.
+Unknown `run_id` or `base_run_id` returns `404` (`run_not_found`).
+
+### `GET /api/verification/integrity`
+
+Recomputes every SHA-256 link in `evidence_chain` and reports whether the local evidence
+ledger is intact.
+
+```json
+{
+  "ok": true,
+  "algorithm": "sha256",
+  "checked_count": 8,
+  "unhashed_count": 0,
+  "broken_count": 0,
+  "first_broken_evidence_id": null,
+  "checked_at": "2026-12-07T12:00:06+00:00"
+}
+```
+
+### `GET /api/verification/runs/{run_id}/export`
+
+Downloads a JSON audit bundle (`Content-Type: application/json`,
+`Content-Disposition: attachment; filename="docketbridge-verification-<run_id>.json"`)
+containing redacted evidence summaries, hash-chain links, and the integrity check result.
+Unknown `run_id` returns `404` (`run_not_found`).
 
 ## Status codes
 

@@ -73,6 +73,14 @@ python scripts/run_all.py
 - Reset database and portal state per test.
 - Assert on statuses, state transitions, and absence of secrets.
 - Avoid network-dependent tests.
+- When changing verification ledger, drift, or hash-chain code, include tests for state transitions, `PENDING_CAPTURE` preservation, tamper detection (`verify_chain`), and secret-free audit bundle exports.
+
+## Ledger and evidence hash-chain rules
+
+- Add new tables additively; `Base.metadata.create_all` must work against an existing SQLite database without dropping data.
+- Never hash or export raw passwords, cookies, CSRF tokens, bearer tokens, or API keys—hash only persisted, already-redacted evidence fields.
+- Keep `PENDING_CAPTURE` endpoints as `PENDING_CAPTURE` with `evidence_id=None` and `response_fingerprint=None`.
+- Describe the ledger as a local verification ledger for synthetic fixtures, not a legally certified audit system.
 
 ## Security reports
 
